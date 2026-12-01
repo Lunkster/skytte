@@ -41,7 +41,7 @@ await p.screenshot({ path: 'a2-form.png', fullPage: false });
 const bredd = await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 kolla('ingen sidled-skroll', bredd);
 // Nytt personbästa vid sparande
-await p.goto(URL + '#/'); await v(500);
+await p.goto(URL + '#/mata'); await v(500);
 await p.click('#gren button:has-text("Luftgevär")'); await v(300);
 await p.click('#skytt button:has-text("Anna")'); await v(300);
 await p.click('#satt button[data-satt=total]'); await v(100);

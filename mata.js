@@ -1,6 +1,6 @@
 // Mata in (och ändra) en serie: gren, skytt, datum, serienummer, serietotal eller skott för skott.
-import { api, write, esc, fmt, idag, minns, num, tolkaSkott, tolkaTotal, stjarna, summa, maxSkott } from './lib.js?v=0.5.1';
-import { nyaMed } from './utmarkelser.js?v=0.5.1';
+import { api, write, esc, fmt, idag, minns, num, tolkaSkott, tolkaTotal, stjarna, summa, maxSkott } from './lib.js?v=0.6.0';
+import { nyaMed, NIVAER } from './utmarkelser.js?v=0.6.0';
 
 let flash = '';   // meddelande som ska visas efter nästa sidbyte (t.ex. "sparad, nästa serie")
 
@@ -390,7 +390,7 @@ export async function renderMata(app, g, serieId = null, lage = '') {
   async function nyaUtmarkelser(id) {
     const egna = await api(`v_serie?select=id,datum,nr,poang,stjarnor,skott&skytt_id=eq.${st.skytt.id}&gren_id=eq.${st.gren.id}`);
     const nya = nyaMed(egna, st.gren, { guld: g.guld.filter((x) => x.gren_id === st.gren.id) }, id);
-    return nya.length ? ` · Ny utmärkelse: ${nya.map((u) => u.namn).join(', ')}!` : '';
+    return nya.length ? ` · Ny utmärkelse: ${nya.map((u) => `${u.namn} – ${NIVAER[u.niva].toLowerCase()}`).join(', ')}!` : '';
   }
 
   function fokusera() {

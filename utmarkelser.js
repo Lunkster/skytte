@@ -1,139 +1,172 @@
-// Utmärkelser (F-43). Räknas fram ur serierna – lagras inte. Allt är per skytt och gren.
-// Fyra nivåer så att det finns något att sträva mot länge: 1 brons, 2 silver, 3 guld, 4 mästare.
-// Balanserade 2026-10-26: få lätta i början, fler svåra (önskemål Henrik). Första GULD och 3 GULD i rad behålls (Henrik).
-import { esc, fmt, maxSkott } from './lib.js?v=0.5.2';
+// Utmärkelser (F-43) som stegar (v0.6.0). Räknas fram ur serierna – lagras inte. Allt är per skytt och gren.
+// Varje stege har upp till fyra steg: 1 Brons, 2 Silver, 3 Guld, 4 Platina. Nivån är steget i stegen,
+// inte en jämförelse mellan stegar (Henrik 2026-12-01). Gränserna står i matrisen i projektdokumentet.
+import { esc, fmt, maxSkott } from './lib.js?v=0.6.0';
 
-export const NIVAER = { 1: 'Brons', 2: 'Silver', 3: 'Guld', 4: 'Mästare' };
+export const NIVAER = { 1: 'Brons', 2: 'Silver', 3: 'Guld', 4: 'Platina' };
+
+// Seriegränser för grenar som inte har guldnivåer i databasen (Henrik 2026-12-01)
+const SERIENIVAER = { sg50: [43, 45, 47, 49] };
+// Formtopp: snitt över tio serier i följd (bara luftgevär)
+const FORMTOPP = { lg10: [95, 97, 100, 103] };
+
 const ordning = (a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.nr - b.nr);
+
+// De fyra resultatnivåerna för grenen: guldnivåerna om de finns, annars grenens egna seriegränser
+export function resultatNivaer(gren, guld = []) {
+  const g = [...guld].sort((a, b) => Number(a.grans) - Number(b.grans)).slice(0, 4).map((x) => ({ grans: Number(x.grans), namn: x.namn, guld: true }));
+  if (g.length) return g;
+  return (SERIENIVAER[gren.kod] ?? []).map((v) => ({ grans: v, namn: `${v}+`, guld: false }));
+}
+
+// Datum då en svit första gången nådde 1, 2, 3 … (index k-1 = datum då sviten blev k lång)
+function svitDatum(sekvens) {
+  const forsta = []; let i = 0;
+  for (const x of sekvens) {
+    if (x.nollstall) i = 0;
+    i = x.ok ? i + 1 : 0;
+    if (i > forsta.length) forsta.push(x.datum);
+  }
+  return forsta;
+}
+
+// Veckonummer räknat från 1970 (måndag–söndag)
+const vecka = (datum) => Math.floor((Date.UTC(+datum.slice(0, 4), +datum.slice(5, 7) - 1, +datum.slice(8, 10)) / 864e5 + 3) / 7);
 
 // egna: skyttens serier i grenen (v_serie-rader med poang, stjarnor, skott, datum, nr)
 // extra: { guld: guldnivåer för grenen, kvallens: [{datum}], malNatt: [{sasong, datum}] }
+// Returnerar ett steg per rad: { id, stege, grupp, namn, niva, krav, forklaring, datum, framsteg }
 export function beraknaUtmarkelser(egna, gren, extra = {}) {
   const ser = [...egna].sort(ordning);
-  const guld = [...(extra.guld ?? [])].sort((a, b) => Number(a.grans) - Number(b.grans));
   const ut = [];
-  const lagg = (id, grupp, niva, namn, beskr, forklaring, datum, framsteg = null) =>
-    ut.push({ id, grupp, niva, namn, beskr, forklaring, datum: datum ?? null, framsteg });
   const poang = (s) => Number(s.poang);
   const n = gren.antal_skott;
+  const stege = (id, grupp, namn, forklaring, steg) => steg.forEach((s) => ut.push({
+    id: `${id}-${s.niva}`, stege: id, grupp, namn, niva: s.niva, krav: s.krav, forklaring, datum: s.datum ?? null, framsteg: s.framsteg ?? null,
+  }));
+  // Stege där steg k tas vid den k:te händelsen (händelser = datum i tidsordning)
+  const antal = (id, grupp, namn, forklaring, handelser, ks, krav) => stege(id, grupp, namn, forklaring, ks.map((k, i) => ({
+    niva: i + 1, krav: krav(k), datum: handelser[k - 1], framsteg: [Math.min(handelser.length, k), k],
+  })));
 
-  // ---------- Milstolpar: att skjuta mycket ----------
+  // ---------- Milstolpar ----------
   const dagar = [...new Set(ser.map((s) => s.datum))].sort();
-  for (const [k, niva] of [[25, 1], [50, 2], [100, 3], [250, 4]]) {
-    lagg(`serier-${k}`, 'Milstolpar', niva, `${k} serier`, `Skjutit ${k} serier`,
-      `Ges när du har skjutit ${k} serier i ${gren.namn}. Alla serier räknas, oavsett resultat – det är träningen som belönas.`,
-      ser.length >= k ? ser[k - 1].datum : null, [Math.min(ser.length, k), k]);
-  }
-  for (const [k, niva] of [[25, 2], [50, 3]]) {
-    lagg(`dagar-${k}`, 'Milstolpar', niva, `${k} skjutdagar`, `Skjutit ${k} olika dagar`,
-      `Ges när du har skjutit på ${k} olika dagar. Visar att du kommer tillbaka och tränar regelbundet.`,
-      dagar.length >= k ? dagar[k - 1] : null, [Math.min(dagar.length, k), k]);
-  }
+  antal('serier', 'Milstolpar', 'Serier skjutna', `Alla serier i ${gren.namn} räknas, oavsett resultat – det är träningen som belönas.`,
+    ser.map((s) => s.datum), [25, 50, 100, 250], (k) => `${k} serier`);
+  antal('dagar', 'Milstolpar', 'Skjutdagar', 'Antal olika dagar du har skjutit. Visar att du kommer tillbaka och tränar regelbundet.',
+    dagar, [10, 25, 50, 100], (k) => `${k} dagar`);
+  const veckor = [...new Set(dagar.map(vecka))].sort((a, b) => a - b);
+  const veckoSvit = svitDatum(veckor.map((w, i) => ({ ok: true, nollstall: i > 0 && w !== veckor[i - 1] + 1, datum: dagar.find((d) => vecka(d) === w) })));
+  antal('veckosvit', 'Milstolpar', 'Veckosvit', 'Veckor i följd (måndag–söndag) där du har skjutit minst en gång. En vecka utan skytte bryter sviten.',
+    veckoSvit, [3, 6, 10, 20], (k) => `${k} veckor i rad`);
 
-  // ---------- Resultat: guldnivåerna ----------
-  if (guld.length) {
-    // Första serien på varje guldnivå (GULD och GULD ☆ brons, ☆☆ silver, ☆☆☆ guld)
-    guld.forEach((g, j) => { const i = Math.max(0, j - 1);
-      const forsta = ser.find((s) => poang(s) >= Number(g.grans));
-      lagg(`guld-${g.grans}`, 'Resultat', i + 1, `Första ${g.namn}`, `En serie på minst ${fmt(g.grans, 0)}`,
-        `Ges första gången du skjuter en serie på minst ${fmt(g.grans, 0)} poäng – nivån ${g.namn}.`, forsta?.datum);
+  // ---------- Resultat ----------
+  const niv = resultatNivaer(gren, extra.guld);
+  if (niv.length) {
+    const ar = niv[0].guld;
+    const nivText = (g) => (ar ? `${g.namn} (minst ${fmt(g.grans, 0)})` : `minst ${fmt(g.grans, 0)} poäng`);
+    stege('serieniva', 'Resultat', ar ? 'Guldnivå' : 'Serieresultat',
+      ar ? 'Första gången du skjuter en serie på varje guldnivå.' : `Första gången du skjuter en serie på minst ${niv.map((g) => g.grans).join(', ')} poäng.`,
+      niv.map((g, i) => ({ niva: i + 1, krav: `En serie på ${nivText(g)}`, datum: ser.find((s) => poang(s) >= g.grans)?.datum })));
+    if (ar) {
+      const topp = niv[niv.length - 1].grans + 2;
+      stege('mastarserie', 'Resultat', 'Mästarserie', `En serie på minst ${fmt(topp, 0)} poäng – två poäng över den högsta guldnivån. En riktigt stor serie.`,
+        [{ niva: 4, krav: `En serie på minst ${fmt(topp, 0)}`, datum: ser.find((s) => poang(s) >= topp)?.datum }]);
+    }
+    // Serier i följd (i skjutordning, även över flera dagar) på minst en nivå
+    niv.slice(0, 2).forEach((g, j) => {
+      const forsta = svitDatum(ser.map((s) => ({ ok: poang(s) >= g.grans, datum: s.datum })));
+      antal(`svit${j + 1}`, 'Resultat', `${g.namn} i rad`,
+        `Serier i följd som alla är minst ${fmt(g.grans, 0)} poäng, i den ordning de skjutits och även över flera dagar. En enda serie under bryter sviten.`,
+        forsta, [3, 5, 10, 20], (k) => `${k} serier i rad`);
     });
-    const topp = Number(guld[guld.length - 1].grans) + 2;
-    const mast = ser.find((s) => poang(s) >= topp);
-    lagg('mastarserie', 'Resultat', 4, 'Mästarserie', `En serie på minst ${fmt(topp, 0)}`,
-      `Ges för en serie på minst ${fmt(topp, 0)} poäng – två poäng över den högsta guldnivån. En riktigt stor serie.`, mast?.datum);
-
-    // Guldsviter: serier i följd (i skjutordning, även över flera dagar) på minst en viss nivå
-    const svit = (grans, k) => {
-      let i = 0, datum = null, basta = 0;
-      for (const s of ser) { i = poang(s) >= grans ? i + 1 : 0; basta = Math.max(basta, i); if (i === k && !datum) datum = s.datum; }
-      return { datum, basta };
-    };
-    const svitNivaer = [[guld[0], [[3, 1], [5, 1], [10, 2]]], [guld[1], [[5, 2], [10, 3], [20, 4]]]];
-    for (const [g, steg] of svitNivaer) {
-      if (!g) continue;
-      for (const [k, niva] of steg) {
-        const { datum, basta } = svit(Number(g.grans), k);
-        lagg(`guldsvit-${g.grans}-${k}`, 'Resultat', niva, `${k} ${g.namn} i rad`, `${k} serier i följd på minst ${fmt(g.grans, 0)}`,
-          `Ges när ${k} serier i följd (i den ordning de skjutits, även över flera dagar) alla är minst ${fmt(g.grans, 0)} poäng. En enda serie under bryter sviten.`,
-          datum, [Math.min(basta, k), k]);
-      }
-    }
     const dagMed = (grans) => dagar.find((d) => { const p = ser.filter((s) => s.datum === d); return p.length >= 3 && p.every((s) => poang(s) >= grans); });
-    if (guld[1]) {
-      lagg('gulddag', 'Resultat', 2, 'Gulddag', `Alla serier en dag på ${guld[1].namn}`,
-        `Ges för en dag med minst tre serier där alla är minst ${fmt(guld[1].grans, 0)} poäng (${guld[1].namn}). Jämnhet på hög nivå.`, dagMed(Number(guld[1].grans)));
-    }
-    if (guld[2]) {
-      lagg('stjarndag', 'Resultat', 3, 'Toppdag', `Alla serier en dag på ${guld[2].namn}`,
-        `Ges för en dag med minst tre serier där alla är minst ${fmt(guld[2].grans, 0)} poäng (${guld[2].namn}).`, dagMed(Number(guld[2].grans)));
-    }
+    stege('jamndag', 'Resultat', 'Jämn dag', 'En dag med minst tre serier där alla serier når nivån. Jämnhet slår enstaka toppserier.',
+      niv.map((g, i) => ({ niva: i + 1, krav: `Alla serier en dag på ${nivText(g)}`, datum: dagMed(g.grans) })));
+  }
+  const ft = FORMTOPP[gren.kod];
+  if (ft) {
+    const glid = [];
+    for (let i = 9; i < ser.length; i++) glid.push({ v: ser.slice(i - 9, i + 1).reduce((a, s) => a + poang(s), 0) / 10, datum: ser[i].datum });
+    stege('formtopp', 'Resultat', 'Formtopp', 'Snittet över tio serier i följd (i skjutordning). Belönar att hålla en hög nivå länge.',
+      ft.map((t, i) => ({ niva: i + 1, krav: `Snitt ${fmt(t, 0)} över 10 serier i följd`, datum: glid.find((x) => x.v >= t)?.datum })));
   }
 
   // ---------- Stjärnor ----------
-  const stjSerie = (k) => ser.find((x) => (x.stjarnor ?? 0) >= k)?.datum;
-  lagg(`stj-serie-${n - 2}`, 'Stjärnor', 2, `${n - 2} ★ i en serie`, `Minst ${n - 2} stjärnor i en serie`,
-    `Ges för en serie med minst ${n - 2} stjärnor. En stjärna är ett skott på ${fmt(gren.stjarna_fran, 1)} eller mer${gren.decimaler ? ' (inre delen av tian)' : ' (fullträff)'}.`, stjSerie(n - 2));
-  lagg('stjarnregn', 'Stjärnor', 4, 'Stjärnregn', `Alla ${n} skott stjärnor i en serie`,
-    `Ges när alla ${n} skotten i en serie är stjärnor (${fmt(gren.stjarna_fran, 1)} eller mer). Mycket ovanligt!`, stjSerie(n));
-  let summaStj = 0; const stjMal = [[250, 2], [500, 3], [1000, 4]]; const stjDatum = {};
-  for (const s of ser) { summaStj += s.stjarnor ?? 0; for (const [m] of stjMal) if (summaStj >= m && !stjDatum[m]) stjDatum[m] = s.datum; }
-  for (const [m, niva] of stjMal) {
-    lagg(`stj-tot-${m}`, 'Stjärnor', niva, `${m} stjärnor`, `${m} stjärnor totalt`,
-      `Ges när du samlat ${m} stjärnor sammanlagt i ${gren.namn}. Alla serier räknas.`, stjDatum[m], [Math.min(summaStj, m), m]);
-  }
+  const stjKs = n === 10 ? [6, 8, 9, 10] : n === 5 ? [2, 3, 4, 5] : [Math.ceil(n * 0.6), Math.ceil(n * 0.8), n - 1, n];
+  const bastaStj = Math.max(0, ...ser.map((s) => s.stjarnor ?? 0));
+  stege('stj-serie', 'Stjärnor', 'Stjärnor i en serie',
+    `Flest stjärnor i en och samma serie. En stjärna är ett skott på ${fmt(gren.stjarna_fran, 1)} eller mer${gren.decimaler ? ' (inre delen av tian)' : ' (fullträff)'}. Platina = Stjärnregn, alla ${n} skotten.`,
+    stjKs.map((k, i) => ({ niva: i + 1, krav: k === n ? `Stjärnregn – alla ${n} skott` : `${k} ★ i en serie`, datum: ser.find((s) => (s.stjarnor ?? 0) >= k)?.datum, framsteg: [Math.min(bastaStj, k), k] })));
+  antal('stj-tot', 'Stjärnor', 'Stjärnor totalt', `Alla stjärnor du samlat i ${gren.namn}. Alla serier räknas.`,
+    ser.flatMap((s) => Array(s.stjarnor ?? 0).fill(s.datum)), [100, 250, 500, 1000], (k) => `${k} stjärnor`);
 
   // ---------- Skott (bara serier inmatade skott för skott) ----------
   const medSkott = ser.filter((s) => s.skott?.length);
   if (medSkott.length) {
-    const max = maxSkott(gren);
-    const prick = medSkott.find((s) => s.skott.some((v) => Number(v) >= max - 1e-9));
-    lagg('mitt-i-prick', 'Skott', 2, 'Mitt i prick', gren.decimaler ? `Ett skott på ${fmt(max, 1)}` : 'En fullträff',
-      gren.decimaler ? `Ges för ett skott på ${fmt(max, 1)} – det högsta som går, mitt i prick.` : 'Ges för en fullträff (inre tian).', prick?.datum);
-    const hel = (fn) => medSkott.find((s) => s.skott.length === n && s.skott.every((v) => fn(Number(v))))?.datum;
-    const golv = gren.decimaler ? 9.8 : 9;
-    lagg('inga-misstag', 'Skott', 2, 'Inga misstag', `Inget skott under ${fmt(golv, gren.decimaler ? 1 : 0)} i en serie`,
-      `Ges för en hel serie där inget skott är under ${fmt(golv, gren.decimaler ? 1 : 0)}. Det handlar om att undvika de dåliga skotten – jämnhet slår enstaka toppskott.`, hel((v) => v >= golv));
-    lagg('perfekt-serie', 'Skott', 3, 'Perfekt serie', 'Alla skott i tian',
-      `Ges för en serie där alla ${n} skotten är 10 eller mer.`, hel((v) => v >= 10));
-    for (const [k, niva] of [[10, 2], [20, 3], [30, 4]]) {
-      let i = 0, dag = null, datum = null, basta = 0;
-      for (const s of medSkott) {
-        if (s.datum !== dag) { dag = s.datum; i = 0; }
-        for (const v of s.skott.map(Number)) { i = v >= 10 ? i + 1 : 0; basta = Math.max(basta, i); if (i >= k && !datum) datum = s.datum; }
-      }
-      lagg(`tiosvit-${k}`, 'Skott', niva, `${k} tior i rad`, `${k} skott i följd på 10 eller mer`,
-        `Ges när ${k} skott i följd samma dag är 10 eller mer – sviten får fortsätta in i nästa serie.`, datum, [Math.min(basta, k), k]);
+    const vals = (s) => s.skott.map(Number);
+    const hela = medSkott.filter((s) => s.skott.length === n);
+    if (gren.decimaler) {
+      const max = maxSkott(gren);
+      antal('mitt-i-prick', 'Skott', 'Mitt i prick', `Skott på ${fmt(max, 1)} – det högsta som går, mitt i prick.`,
+        medSkott.flatMap((s) => vals(s).filter((v) => v >= max - 1e-9).map(() => s.datum)), [1, 5, 15, 30], (k) => (k === 1 ? `Ett skott på ${fmt(max, 1)}` : `${k} skott på ${fmt(max, 1)}`));
     }
+    const golv = gren.decimaler ? 9.8 : 9;
+    const golvTxt = fmt(golv, gren.decimaler ? 1 : 0);
+    antal('inga-misstag', 'Skott', 'Inga misstag', `Hela serier där inget skott är under ${golvTxt}. Det handlar om att undvika de dåliga skotten.`,
+      hela.filter((s) => vals(s).every((v) => v >= golv)).map((s) => s.datum), [1, 5, 15, 30], (k) => (k === 1 ? 'En serie' : `${k} serier`));
+    antal('perfekt-serie', 'Skott', 'Perfekt serie', `Serier där alla ${n} skotten är 10 eller mer.`,
+      hela.filter((s) => vals(s).every((v) => v >= 10)).map((s) => s.datum), [1, 3, 10, 25], (k) => (k === 1 ? 'En perfekt serie' : `${k} perfekta serier`));
+    let dag = null;
+    const tior = svitDatum(medSkott.flatMap((s) => { const ny = s.datum !== dag; dag = s.datum; return vals(s).map((v, i) => ({ ok: v >= 10, nollstall: ny && i === 0, datum: s.datum })); }));
+    antal('tiosvit', 'Skott', 'Tior i rad', 'Skott i följd samma dag som är 10 eller mer – sviten får fortsätta in i nästa serie.',
+      tior, [5, 10, 20, 30], (k) => `${k} tior i rad`);
+    antal('tior-tot', 'Skott', 'Tior totalt', 'Alla skott på 10 eller mer, i serier inmatade skott för skott.',
+      medSkott.flatMap((s) => vals(s).filter((v) => v >= 10).map(() => s.datum)), [100, 500, 1000, 2500], (k) => `${k.toLocaleString('sv-SE')} tior`);
   }
 
   // ---------- Rekord ----------
-  let max = -Infinity, rekord = 0; const rekDatum = {};
-  for (const s of ser) { if (poang(s) > max) { if (max > -Infinity) { rekord += 1; for (const m of [5, 10]) if (rekord >= m && !rekDatum[m]) rekDatum[m] = s.datum; } max = poang(s); } }
-  lagg('rekord-5', 'Rekord', 2, 'Rekordjägare', 'Slagit personbästa fem gånger',
-    'Ges när du har slagit ditt personbästa för en serie fem gånger. Den allra första serien räknas inte som rekord.', rekDatum[5], [Math.min(rekord, 5), 5]);
-  lagg('rekord-10', 'Rekord', 3, 'Rekordmaskin', 'Slagit personbästa tio gånger',
-    'Ges när du har slagit ditt personbästa för en serie tio gånger.', rekDatum[10], [Math.min(rekord, 10), 10]);
+  let max = -Infinity; const rek = [];
+  for (const s of ser) { if (poang(s) > max) { if (max > -Infinity) rek.push(s.datum); max = poang(s); } }
+  antal('rekord', 'Rekord', 'Rekordjägare', 'Gånger du har slagit ditt personbästa för en serie. Den allra första serien räknas inte som rekord.',
+    rek, [3, 5, 10, 15], (k) => `${k} personbästa`);
 
   // ---------- Familjen (kräver data om de andra) ----------
   if (extra.kvallens) {
-    const k = [...extra.kvallens].sort((a, b) => (a.datum < b.datum ? -1 : 1));
-    for (const [m, niva] of [[1, 1], [5, 2], [10, 3]]) {
-      lagg(`kvallens-${m}`, 'Familjen', niva, m === 1 ? 'Kvällens skytt' : `Kvällens skytt ×${m}`, m === 1 ? 'Kvällens skytt en gång' : `Kvällens skytt ${m} gånger`,
-        'Kvällens skytt är den som skjuter mest över sitt eget tidigare snitt en kväll när minst två i familjen skjuter. Alla kan vinna, oavsett nivå.',
-        k[m - 1]?.datum, m > 1 ? [Math.min(k.length, m), m] : null);
-    }
+    antal('kvallens', 'Familjen', 'Kvällens skytt',
+      'Kvällens skytt är den som skjuter mest över sitt eget tidigare snitt en kväll när minst två i familjen skjuter. Alla kan vinna, oavsett nivå.',
+      extra.kvallens.map((x) => x.datum).sort(), [1, 5, 10, 25], (k) => (k === 1 ? 'En gång' : `${k} gånger`));
   }
   if (extra.malNatt) {
-    lagg('mal-natt', 'Familjen', 2, 'Målet nått', 'Nått sitt säsongsmål',
-      'Ges när ditt snitt under säsongen (efter minst fem serier) når målet du satt under Statistik → Säsongsmål.', extra.malNatt[0]?.datum);
+    antal('mal-natt', 'Familjen', 'Målet nått',
+      'Säsonger där ditt snitt (efter minst fem serier) når målet du satt under Statistik → Säsongsmål.',
+      extra.malNatt.map((x) => x.datum).sort(), [1, 2, 3, 5], (k) => (k === 1 ? 'En säsong' : `${k} säsonger`));
   }
   return ut;
 }
 
-export const tagna = (lista) => lista.filter((u) => u.datum).sort((a, b) => (a.datum < b.datum ? 1 : -1));
+// Tagna steg, nyaste först
+export const tagna = (lista) => lista.filter((u) => u.datum).sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : b.niva - a.niva));
 
-// Nya utmärkelser som en ny serie gav (för grattis vid inmatning)
+// Slå ihop stegen till en rad per stege: högsta tagna nivån och nästa steg att ta
+export function stegar(lista) {
+  const m = new Map();
+  for (const u of lista) {
+    if (!m.has(u.stege)) m.set(u.stege, { id: u.stege, grupp: u.grupp, namn: u.namn, forklaring: u.forklaring, steg: [] });
+    m.get(u.stege).steg.push(u);
+  }
+  return [...m.values()].map((s) => {
+    s.steg.sort((a, b) => a.niva - b.niva);
+    const hogsta = s.steg.filter((x) => x.datum).pop() ?? null;
+    return { ...s, niva: hogsta?.niva ?? 0, datum: hogsta?.datum ?? null, krav: hogsta?.krav ?? null,
+      nasta: s.steg.find((x) => !x.datum && x.niva > (hogsta?.niva ?? 0)) ?? null, antalTagna: s.steg.filter((x) => x.datum).length };
+  });
+}
+const kvot = (st) => (st.nasta?.framsteg ? st.nasta.framsteg[0] / st.nasta.framsteg[1] : 0);
+// Tagna först (högst nivå, sedan nyast), därefter de som är närmast nästa steg
+export const sorteraStegar = (lista) => [...lista].sort((a, b) => (b.niva - a.niva) || (a.datum && b.datum ? (a.datum < b.datum ? 1 : -1) : 0) || (kvot(b) - kvot(a)));
+
+// Nya steg som en ny serie gav (för grattis vid inmatning)
 export function nyaMed(egna, gren, extra, nyttId) {
   const fore = new Set(tagna(beraknaUtmarkelser(egna.filter((s) => s.id !== nyttId), gren, extra)).map((u) => u.id));
   return tagna(beraknaUtmarkelser(egna, gren, extra)).filter((u) => !fore.has(u.id));
@@ -149,27 +182,33 @@ export function malNattFor(egna, mal, skyttId, grenId, sasongFor) {
   }).filter(Boolean);
 }
 
-const IKON = { Milstolpar: '◎', Resultat: '✦', Stjärnor: '★', Skott: '◉', Rekord: '▲', Familjen: '♥' };
+export const IKON = { Milstolpar: '◎', Resultat: '✦', Stjärnor: '★', Skott: '◉', Rekord: '▲', Familjen: '♥' };
 
-// Ett märke är en knapp – tryck för förklaringen (visas av visaForklaring)
-export function marke(u) {
-  return `<button type="button" class="marke niva${u.niva}${u.datum ? ' tagen' : ''}" data-utm="${esc(u.id)}" aria-label="${esc(u.namn)} – ${esc(NIVAER[u.niva])}${u.datum ? `, tagen ${esc(u.datum)}` : ''}. Visa förklaring">
-    <span class="markeikon" aria-hidden="true">${IKON[u.grupp] ?? '•'}</span>
-    <span class="markenamn">${esc(u.namn)}</span>
-    <small>${u.datum ? esc(u.datum) : u.framsteg ? `${u.framsteg[0]} av ${u.framsteg[1]}` : 'inte än'}</small>
-    ${!u.datum && u.framsteg ? `<span class="markestapel"><span style="width:${Math.round((100 * u.framsteg[0]) / u.framsteg[1])}%"></span></span>` : ''}
+const pips = (st) => `<span class="pips" aria-hidden="true">${st.steg.map((x) => `<i class="pip niva${x.niva}${x.datum ? ' fylld' : ''}"></i>`).join('')}</span>`;
+const stapel = (f, stor = false) => `<span class="markestapel${stor ? ' stor' : ''}"><span style="width:${Math.round((100 * f[0]) / f[1])}%"></span></span>`;
+
+// Ett märke per stege är en knapp – tryck för förklaringen. nyckel = det som står i data-utm (standard stegens id)
+export function marke(st, nyckel = st.id) {
+  const f = st.nasta?.framsteg;
+  const status = st.niva ? `${NIVAER[st.niva]} · ${st.datum}` : f ? `${f[0]} av ${f[1]}` : 'inte än';
+  return `<button type="button" class="marke niva${st.niva}${st.niva ? ' tagen' : ''}" data-utm="${esc(nyckel)}" aria-label="${esc(st.namn)} – ${st.niva ? `${esc(NIVAER[st.niva])}, tagen ${esc(st.datum)}` : 'inte tagen än'}. Visa förklaring">
+    <span class="markeikon" aria-hidden="true">${IKON[st.grupp] ?? '•'}</span>
+    <span class="markenamn">${esc(st.namn)}</span>
+    ${pips(st)}
+    <small>${esc(status)}${st.niva && f ? ` · nästa ${f[0]} av ${f[1]}` : ''}</small>
+    ${f ? stapel(f) : ''}
   </button>`;
 }
 
-// Förklaringsruta: kopplas en gång per sida. lista = alla utmärkelser som visas, nyckel = id (+ skytt)
+// Förklaringsruta: kopplas en gång per sida. hamta(knapp) ger stegen (från stegar()) som ska visas
 export function kopplaForklaring(el, hamta) {
   el.utmHamta = hamta;                      // senaste sidans uppslag gäller
   if (el.utmKopplad) return;
   el.utmKopplad = true;
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-utm]'); if (!b) return;
-    const u = el.utmHamta?.(b);
-    if (!u) return;
+    const st = el.utmHamta?.(b);
+    if (!st) return;
     let ruta = document.getElementById('utmruta');
     if (!ruta) {
       ruta = document.createElement('div'); ruta.id = 'utmruta'; ruta.className = 'utmruta'; ruta.setAttribute('role', 'dialog'); ruta.setAttribute('aria-modal', 'true');
@@ -177,12 +216,14 @@ export function kopplaForklaring(el, hamta) {
       ruta.addEventListener('click', (ev) => { if (ev.target === ruta || ev.target.closest('.stang')) ruta.hidden = true; });
       document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') ruta.hidden = true; });
     }
-    ruta.innerHTML = `<div class="utmkort niva${u.niva}${u.datum ? ' tagen' : ''}">
-      <div class="utmtopp"><span class="markeikon" aria-hidden="true">${IKON[u.grupp] ?? '•'}</span>
-        <div><h3>${esc(u.namn)}</h3><span class="nivaetikett">${esc(NIVAER[u.niva])} · ${esc(u.grupp)}</span></div></div>
-      <p>${esc(u.forklaring)}</p>
-      <p class="utmstatus">${u.datum ? `<b>Tagen ${esc(u.datum)}</b>` : u.framsteg ? `Inte tagen än – ${u.framsteg[0]} av ${u.framsteg[1]}` : 'Inte tagen än'}</p>
-      ${!u.datum && u.framsteg ? `<span class="markestapel stor"><span style="width:${Math.round((100 * u.framsteg[0]) / u.framsteg[1])}%"></span></span>` : ''}
+    ruta.innerHTML = `<div class="utmkort niva${st.niva}${st.niva ? ' tagen' : ''}">
+      <div class="utmtopp"><span class="markeikon" aria-hidden="true">${IKON[st.grupp] ?? '•'}</span>
+        <div><h3>${esc(st.namn)}</h3><span class="nivaetikett">${st.niva ? esc(NIVAER[st.niva]) : 'Inte tagen än'} · ${esc(st.grupp)}${st.vem ? ` · ${esc(st.vem)}` : ''}</span></div></div>
+      <p>${esc(st.forklaring)}</p>
+      <ol class="stegelista">${st.steg.map((x) => `<li class="niva${x.niva}${x.datum ? ' tagen' : ''}">
+        <b>${esc(NIVAER[x.niva])}</b><span>${esc(x.krav)}</span>
+        <small>${x.datum ? `Tagen ${esc(x.datum)}` : x.framsteg ? `${x.framsteg[0]} av ${x.framsteg[1]}` : 'inte än'}</small>
+        ${!x.datum && x.framsteg && x === st.nasta ? stapel(x.framsteg, true) : ''}</li>`).join('')}</ol>
       <button type="button" class="btn stang">Stäng</button>
     </div>`;
     ruta.hidden = false;

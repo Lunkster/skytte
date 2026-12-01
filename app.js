@@ -1,9 +1,10 @@
 // Router, inloggning och grunddata (skyttar, grenar, guldnivåer).
-import { api, login, logout, isLoggedIn, esc } from './lib.js?v=0.5.1';
-import { renderMata, tomFlash } from './mata.js?v=0.5.1';
-import { renderSerier } from './serier.js?v=0.5.1';
-import { renderStatistik } from './statistik.js?v=0.5.1';
-import { renderSkytt } from './skytt.js?v=0.5.1';
+import { api, login, logout, isLoggedIn, esc } from './lib.js?v=0.6.0';
+import { renderMata, tomFlash } from './mata.js?v=0.6.0';
+import { renderSerier } from './serier.js?v=0.6.0';
+import { renderStatistik } from './statistik.js?v=0.6.0';
+import { renderSkytt } from './skytt.js?v=0.6.0';
+import { renderHem } from './hem.js?v=0.6.0';
 
 const app = document.getElementById('app');
 let grund = null;
@@ -22,7 +23,7 @@ export async function grunddata(fresh = false) {
 
 async function route() {
   const [vy, ...arg] = location.hash.replace(/^#\/?/, '').split('/');
-  document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.route === (vy === 'skytt' ? 'statistik' : (vy || 'mata'))));
+  document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.route === ({ skytt: 'statistik', serie: 'serier' }[vy] ?? (vy || 'hem'))));
   document.getElementById('loggaut').hidden = !isLoggedIn();
   if (vy === 'loggaut') { logout(); location.hash = '#/'; return; }
   if (!isLoggedIn()) return renderLogin();
@@ -32,7 +33,8 @@ async function route() {
     if (vy === 'statistik') return await renderStatistik(app, g);
     if (vy === 'skytt' && arg[0]) return await renderSkytt(app, g, Number(arg[0]));
     if (vy === 'serie' && arg[0]) return await renderMata(app, g, Number(arg[0]), arg[1] ?? '');
-    return await renderMata(app, g);
+    if (vy === 'mata') return await renderMata(app, g);
+    return await renderHem(app, g);
   } catch (e) {
     if (e.status === 401) return renderLogin('Logga in igen.');
     app.innerHTML = `<div class="card fel"><h2>Något gick fel</h2><p>${esc(e.message)}</p>

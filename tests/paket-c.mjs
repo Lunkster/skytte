@@ -35,7 +35,7 @@ kolla('kvällens skytt/mål nått kan finnas', utm.includes('Målet nått') || t
 // Förklaring vid tryck
 await p.click('#utmarkelser button.marke[data-utm="mitt-i-prick"]'); await v(200);
 const ruta = (await p.textContent('#utmruta')).replace(/\s+/g, ' ');
-kolla('förklaring visas', !(await p.$eval('#utmruta', (e) => e.hidden)) && ruta.includes('10,9') && ruta.includes('Silver') && ruta.includes('Tagen'), ruta);
+kolla('förklaring visas', !(await p.$eval('#utmruta', (e) => e.hidden)) && ruta.includes('10,9') && ruta.includes('Brons') && ruta.includes('Platina') && ruta.includes('Tagen'), ruta);
 await p.screenshot({ path: 'c3-forklaring.png' });
 await p.click('#utmruta .stang'); await v(150);
 kolla('förklaring stängs', await p.$eval('#utmruta', (e) => e.hidden));
@@ -52,7 +52,7 @@ kolla('ingen sidled-skroll', bredd);
 await p.goto(URL + '#/serier'); await v(500);
 kolla('namn i serielistan länkar', (await p.$$('a.skyttlank[href="#/skytt/2"]')).length > 0);
 // Ny utmärkelse vid sparande
-await p.goto(URL + '#/'); await v(500);
+await p.goto(URL + '#/mata'); await v(500);
 await p.click('#gren button:has-text("Luftgevär")'); await v(300);
 await p.click("#skytt button:has-text(\"Bo\")"); await v(300);
 await p.click('#satt button[data-satt=total]'); await v(100);

@@ -11,11 +11,12 @@ Webbapp för familjens skytteresultat: inmatning per serie (serietotal eller sko
 | Sökväg | Innehåll |
 | --- | --- |
 | `index.html`, `app.js` | Sidan, router, inloggning, grunddata |
-| `mata.js` | Mata in och ändra serier |
+| `hem.js` | Förstasidan Senaste nytt: senaste skjutdagen, nya utmärkelser, form, personbästa, nära nästa steg, säsongsmål |
+| `mata.js` | Mata in och ändra serier (fliken Mata in, `#/mata`) |
 | `serier.js` | Alla serier per tillfälle |
 | `statistik.js` | Statistiksidan: topplista, guldserier, utveckling och statistik som kräver skott |
 | `skytt.js` | Skyttsidan: nyckeltal, säsongsmål, utmärkelser, utveckling, senaste tillfällen, skottprofil |
-| `utmarkelser.js` | Utmärkelser – räknas fram ur serierna, lagras inte |
+| `utmarkelser.js` | Utmärkelser som stegar (brons, silver, guld, platina) – räknas fram ur serierna, lagras inte. Seriegränser för salongsgevär (43/45/47/49) står i koden |
 | `statistikA.js` | Form, kvällens skytt, säsongsmål, rekordtidslinje, jämnhet, serienummer, träningsmängd, grenarna jämförda |
 | `lib.js` | Supabase-anrop (schema `skytte`), inloggning, tolkning av skott |
 | `supabase/` | Schema, vyer och behörighet som numrerade SQL-filer |

@@ -21,7 +21,9 @@ await p.screenshot({ path: 'f1-login.png' });
 await p.fill('#kod', 'fel'); await p.click('button[type=submit]'); await vanta();
 kolla('fel kod', (await p.textContent('#loginmsg')).includes('Fel kod'));
 await p.fill('#kod', 'kod123'); await p.click('button[type=submit]'); await vanta(600);
-kolla('inmatningen visas', (await p.textContent('h1')) === 'Mata in');
+kolla('förstasidan visas', (await p.textContent('h1')) === 'Senaste nytt');
+await p.click('.tabs a[data-route=mata]'); await vanta(500);
+kolla('inmatningen visas', (await p.textContent('h1')) === 'Mata in' && (await p.evaluate(() => location.hash)) === '#/mata');
 
 // Serietotal
 await p.click('#skytt button:has-text("Anna")'); await vanta();

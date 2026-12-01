@@ -1,7 +1,7 @@
 // Statistik per gren: topplista, guldnivåer, utveckling per skytt (små diagram) och skottfördelning.
-import { api, write, esc, fmt, minns, idag } from './lib.js?v=0.5.2';
-import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring } from './utmarkelser.js?v=0.5.2';
-import { kvallensLista, form, formPil, procent, kvallensSkytt, rekordtidslinje, jamnhetOchSerienummer, traningsmangd, sasongsmal, grenarJamforda, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.5.2';
+import { api, write, esc, fmt, minns, idag, maxSkott } from './lib.js?v=0.6.0';
+import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring, stegar, sorteraStegar } from './utmarkelser.js?v=0.6.0';
+import { kvallensLista, form, formPil, procent, kvallensSkytt, rekordtidslinje, jamnhetOchSerienummer, traningsmangd, sasongsmal, grenarJamforda, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.0';
 
 const PERIODER = [
   { id: 'allt', namn: 'Allt' },
@@ -262,43 +262,70 @@ function skottfordelning(ss, g, gren) {
 const tia = (v, gren) => v >= 10;                                   // 10-ringen (10,0–10,9 resp. 10 och fullträff)
 const fullaSerier = (ss, gren) => ss.filter((s) => s.skott.length === gren.antal_skott);
 
-// F-40: snitt per skottnummer, ett litet diagram per skytt med samma skala
+// F-40: snitt per skottnummer, ett litet diagram per skytt med samma skala.
+// v0.6.0: punkter för varje enskilt skott, och de tio senaste serierna i egen färg. Båda går att tända och släcka.
 export function perSkottnummer(ss, g, gren) {
   const n = gren.antal_skott, d = gren.decimaler ? 2 : 1;
+  const snittAv = (lista) => Array.from({ length: n }, (_, i) => lista.reduce((a, s) => a + Number(s.skott[i]), 0) / lista.length);
   const rader = g.skyttar.map((sk) => {
-    const egna = fullaSerier(ss.filter((s) => s.skytt_id === sk.id), gren);
+    const egna = fullaSerier(ss.filter((s) => s.skytt_id === sk.id), gren).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.nr - b.nr));
     if (egna.length < 2) return null;
-    const snitt = Array.from({ length: n }, (_, i) => egna.reduce((a, s) => a + Number(s.skott[i]), 0) / egna.length);
-    const tot = snitt.reduce((a, v) => a + v, 0) / n;
-    return { sk, serier: egna.length, snitt, tot };
+    const senaste = egna.slice(-10);
+    const snitt = snittAv(egna);
+    return { sk, egna, senaste, serier: egna.length, snitt, tot: snitt.reduce((a, v) => a + v, 0) / n, snittS: snittAv(senaste) };
   }).filter(Boolean);
   if (!rader.length) return '';
-  const alla = rader.flatMap((r) => r.snitt);
-  let y0 = Math.floor(Math.min(...alla) * 5) / 5, y1 = Math.ceil(Math.max(...alla) * 5) / 5;
-  if (y1 - y0 < 0.4) { y0 -= 0.2; y1 += 0.2; }
-  const W = 320, H = 140, m = { l: 34, r: 8, t: 10, b: 22 };
-  const X = (i) => m.l + (i / (n - 1)) * (W - m.l - m.r);
-  const Y = (v) => H - m.b - ((v - y0) / (y1 - y0)) * (H - m.t - m.b);
-  const steg = (y1 - y0) / 4;
+  // Skalan täcker skotten, men enstaka mycket låga skott (lägsta 3 %) ritas mot nederkanten så att linjerna inte plattas till
+  const skott = rader.flatMap((r) => r.egna.flatMap((s) => s.skott.map(Number))).sort((a, b) => a - b);
+  const golv = skott[Math.floor(skott.length * 0.03)];
+  let y0 = Math.floor(Math.min(golv, ...rader.flatMap((r) => [...r.snitt, ...r.snittS])) * 2) / 2;
+  let y1 = Math.min(maxSkott(gren), Math.ceil(skott[skott.length - 1] * 2) / 2);
+  if (y1 - y0 < 1) y0 = y1 - 1;
+  const W = 320, H = 180, m = { l: 34, r: 8, t: 10, b: 22 };
+  const X = (i) => m.l + 8 + (i / (n - 1)) * (W - m.l - m.r - 16);
+  const Y = (v) => H - m.b - ((Math.max(y0, v) - y0) / (y1 - y0)) * (H - m.t - m.b);
+  const steg = niceStep((y1 - y0) / 4);
+  const visa = { alla: minns('skottnr-alla') ?? true, senaste: minns('skottnr-senaste') ?? true };
   const panel = (r) => {
     let svg = '';
-    for (let k = 0; k <= 4; k++) { const v = y0 + k * steg; svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${m.l - 6}" y="${Y(v) + 4}" class="axel" text-anchor="end">${fmt(v, 1)}</text>`; }
+    for (let v = Math.ceil(y0 / steg) * steg; v <= y1 + 1e-9; v += steg) svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${m.l - 6}" y="${Y(v) + 4}" class="axel" text-anchor="end">${fmt(v, steg < 1 ? 1 : 0)}</text>`;
     for (let i = 0; i < n; i++) svg += `<text x="${X(i)}" y="${H - 6}" class="axel" text-anchor="middle">${i + 1}</text>`;
-    svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(r.tot)}" y2="${Y(r.tot)}" class="linje-b"/>`;
-    svg += `<path d="${r.snitt.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}" class="linje-a"/>`;
-    svg += r.snitt.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="4" class="punkt"/>`).join('');
-    svg += r.snitt.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="14" class="traff" data-tip="${esc(`<b>Skott ${i + 1}</b><br>Snitt ${fmt(v, d)}<br>${r.serier} serier`)}"/>`).join('');
+    const senIds = new Set(r.senaste.map((s) => s.id));
+    // Enskilda skott, lite utspridda i sidled så att lika värden syns. De tio senaste ritas sist (överst).
+    const prick = (s, j, kl) => s.skott.map((v, i) => { const x = X(i) + (((j * 7) % 11) - 5) * 0.9; return `<circle cx="${x.toFixed(1)}" cy="${Y(Number(v)).toFixed(1)}" r="2.2" class="${kl}${Number(v) < y0 ? ' under' : ''}"/>`; }).join('');
+    const alla = r.egna.filter((s) => !senIds.has(s.id));
+    const linje = (vals) => vals.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    svg += `<g class="lager-alla">${alla.map((s, j) => prick(s, j, 'skott-a')).join('')}
+      <line x1="${m.l}" x2="${W - m.r}" y1="${Y(r.tot)}" y2="${Y(r.tot)}" class="linje-b"/>
+      <path d="${linje(r.snitt)}" class="linje-a"/>${r.snitt.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="4" class="punkt"/>`).join('')}</g>`;
+    svg += `<g class="lager-senaste">${r.senaste.map((s, j) => prick(s, j + alla.length, 'skott-c')).join('')}
+      <path d="${linje(r.snittS)}" class="linje-c"/>${r.snittS.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="4" class="punkt-c"/>`).join('')}</g>`;
+    svg += r.snitt.map((v, i) => `<rect x="${X(i) - 12}" y="${m.t}" width="24" height="${H - m.t - m.b}" class="traff" data-tip="${esc(`<b>Skott ${i + 1}</b><br>Snitt alla ${fmt(v, d)} (${r.serier} serier)<br>Snitt 10 senaste ${fmt(r.snittS[i], d)}`)}"/>`).join('');
     const min = r.snitt.indexOf(Math.min(...r.snitt)), max = r.snitt.indexOf(Math.max(...r.snitt));
     return `<figure class="panel"><figcaption><b>${esc(r.sk.namn)}</b> <span class="muted liten">svagast skott ${min + 1} (${fmt(r.snitt[min], d)}) · starkast skott ${max + 1} (${fmt(r.snitt[max], d)})</span></figcaption>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(r.sk.namn)}: snitt per skottnummer">${svg}</svg></figure>`;
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(r.sk.namn)}: snitt per skottnummer och alla skott">${svg}</svg></figure>`;
   };
-  return `<section class="card">
+  return `<section class="card skottnr${visa.alla ? '' : ' dolj-alla'}${visa.senaste ? '' : ' dolj-senaste'}">
     <h2>Snitt per skottnummer</h2>
-    <p class="legend"><span class="lg lg-a"></span>Snitt för skottet <span class="lg lg-b"></span>Eget snitt per skott</p>
+    <div class="vaxlar">
+      <label class="vaxel"><input type="checkbox" data-skottnr="alla" ${visa.alla ? 'checked' : ''}><span class="lg lg-a"></span>Alla serier</label>
+      <label class="vaxel"><input type="checkbox" data-skottnr="senaste" ${visa.senaste ? 'checked' : ''}><span class="lg lg-c"></span>10 senaste</label>
+    </div>
+    <p class="legend">Linje = snitt för skottet · prickar = varje enskilt skott · <span class="lg lg-b"></span>eget snitt per skott</p>
     <div class="smadiagram">${rader.map(panel).join('')}</div>
-    <p class="hjalp">Var i serien går det bäst och sämst? Bara hela serier inmatade skott för skott.</p>
+    <p class="hjalp">Var i serien går det bäst och sämst? Bara hela serier inmatade skott för skott. Skott under ${fmt(y0, 1)} ritas vid nederkanten.</p>
   </section>`;
 }
+
+// Tänd/släck lagren i skottnummerdiagrammet (gäller både statistiken och skyttsidan)
+document.addEventListener('change', (e) => {
+  const c = e.target.closest?.('[data-skottnr]'); if (!c) return;
+  minns(`skottnr-${c.dataset.skottnr}`, c.checked);
+  document.querySelectorAll('.skottnr').forEach((sek) => {
+    sek.classList.toggle(`dolj-${c.dataset.skottnr}`, !c.checked);
+    sek.querySelectorAll(`[data-skottnr="${c.dataset.skottnr}"]`).forEach((x) => { x.checked = c.checked; });
+  });
+});
 
 // F-41: tappade poäng – vad skott under 10 kostar jämfört med en 10,0, i snitt per serie
 export function tappadePoang(ss, g, gren) {
@@ -382,17 +409,18 @@ function utmarkelserOversikt(allaGren, dagarGren, mal, g, gren, minne) {
     const egna = allaGren.filter((s) => s.skytt_id === sk.id);
     if (!egna.length) return null;
     const u = beraknaUtmarkelser(egna, gren, { guld: g.guld.filter((x) => x.gren_id === gren.id), kvallens: kv.filter((x) => x.skytt_id === sk.id), malNatt: malNattFor(egna, mal, sk.id, gren.id, sasongFor) });
-    minne.set(sk.id, u);
-    const tagna = u.filter((x) => x.datum).sort((a, b) => (b.niva - a.niva) || (a.datum < b.datum ? 1 : -1));
-    return { sk, tagna, totalt: u.length };
-  }).filter(Boolean).sort((a, b) => b.tagna.length - a.tagna.length);
+    const st = stegar(u);
+    minne.set(sk.id, st);
+    const tagna = sorteraStegar(st.filter((x) => x.niva));
+    return { sk, tagna, steg: u.filter((x) => x.datum).length, totalt: u.length };
+  }).filter(Boolean).sort((a, b) => b.steg - a.steg);
   return `<section class="card" id="utmarkelser">
     <h2>Utmärkelser</h2>
     ${rader.map((r) => `<div class="utmrad" data-skytt="${r.sk.id}">
-      <div class="malhuvud"><b><a href="#/skytt/${r.sk.id}" class="skyttlank">${esc(r.sk.namn)}</a></b><span class="muted liten">${r.tagna.length} av ${r.totalt}</span>
+      <div class="malhuvud"><b><a href="#/skytt/${r.sk.id}" class="skyttlank">${esc(r.sk.namn)}</a></b><span class="muted liten">${r.steg} av ${r.totalt} steg</span>
         <a href="#/skytt/${r.sk.id}" class="btn liten textknapp">Alla</a></div>
       <div class="marken kompakt">${r.tagna.slice(0, 3).map((u) => marke(u)).join('')}</div>
     </div>`).join('')}
-    <p class="hjalp">De tre finaste per skytt. Tryck på en utmärkelse för förklaringen, och på namnet för skyttens sida med alla utmärkelser och vad som är kvar.</p>
+    <p class="hjalp">De tre högsta stegen per skytt – varje utmärkelse har steg i brons, silver, guld och platina. Tryck på en utmärkelse för förklaringen, och på namnet för skyttens sida med alla utmärkelser och vad som är kvar.</p>
   </section>`;
 }

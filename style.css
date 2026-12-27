@@ -325,3 +325,7 @@ button.nyhet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .nyhettext small { color: var(--text-3); font-size: 12px; }
 .nyhettext .markestapel { margin-top: 4px; }
 .nyhetdatum { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+
+/* v0.6.1: reservläge (?reserv=1) */
+.reserv { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; padding: 10px 14px; background: var(--kort-2); border-bottom: 2px solid var(--guld); }
+.reserv[hidden] { display: none; }

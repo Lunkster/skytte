@@ -1,8 +1,8 @@
 // Skyttsida (F-28): egen utveckling, nyckeltal, säsongsmål, utmärkelser, senaste tillfällen och skottprofil.
-import { api, esc, fmt, minns } from './lib.js?v=0.6.0';
-import { diagram, perSkottnummer, tappadePoang, svitar, kopplaTips } from './statistik.js?v=0.6.0';
-import { form, formPil, procent, kvallensLista, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.0';
-import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring, stegar, sorteraStegar } from './utmarkelser.js?v=0.6.0';
+import { api, esc, fmt, minns } from './lib.js?v=0.6.1';
+import { diagram, perSkottnummer, tappadePoang, svitar, kopplaTips } from './statistik.js?v=0.6.1';
+import { form, formPil, procent, kvallensLista, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.1';
+import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring, stegar, sorteraStegar } from './utmarkelser.js?v=0.6.1';
 
 export async function renderSkytt(app, g, skyttId) {
   const sk = g.skyttar.find((x) => x.id === skyttId);

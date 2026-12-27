@@ -1,10 +1,10 @@
 // Router, inloggning och grunddata (skyttar, grenar, guldnivåer).
-import { api, login, logout, isLoggedIn, esc } from './lib.js?v=0.6.0';
-import { renderMata, tomFlash } from './mata.js?v=0.6.0';
-import { renderSerier } from './serier.js?v=0.6.0';
-import { renderStatistik } from './statistik.js?v=0.6.0';
-import { renderSkytt } from './skytt.js?v=0.6.0';
-import { renderHem } from './hem.js?v=0.6.0';
+import { api, login, logout, isLoggedIn, esc, reserv, reservAdress, sattReservAdress } from './lib.js?v=0.6.1';
+import { renderMata, tomFlash } from './mata.js?v=0.6.1';
+import { renderSerier } from './serier.js?v=0.6.1';
+import { renderStatistik } from './statistik.js?v=0.6.1';
+import { renderSkytt } from './skytt.js?v=0.6.1';
+import { renderHem } from './hem.js?v=0.6.1';
 
 const app = document.getElementById('app');
 let grund = null;
@@ -26,6 +26,7 @@ async function route() {
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.route === ({ skytt: 'statistik', serie: 'serier' }[vy] ?? (vy || 'hem'))));
   document.getElementById('loggaut').hidden = !isLoggedIn();
   if (vy === 'loggaut') { logout(); location.hash = '#/'; return; }
+  if (reserv && !reservAdress()) return renderAdress();
   if (!isLoggedIn()) return renderLogin();
   try {
     const g = await grunddata();
@@ -42,6 +43,27 @@ async function route() {
   }
 }
 
+// Reservens adress finns inte i koden – frågas en gång per enhet.
+function renderAdress() {
+  app.innerHTML = `
+    <form class="card login" id="adressform">
+      <h1>Reservens adress</h1>
+      <p class="muted">Adressen sparas bara på den här enheten.</p>
+      <label for="adress">Adress</label>
+      <input id="adress" type="text" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://….ts.net:port" required>
+      <button class="btn primar" type="submit">Spara</button>
+      <p id="adressmsg" class="msg"></p>
+    </form>`;
+  const f = document.getElementById('adressform');
+  f.adress.value = reservAdress() ?? '';
+  f.adress.focus();
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (sattReservAdress(f.adress.value)) location.reload();
+    else document.getElementById('adressmsg').textContent = 'Adressen ska börja med https:// och sluta på .ts.net, eventuellt med port.';
+  });
+}
+
 function renderLogin(msg = '') {
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.remove('active'));
   app.innerHTML = `
@@ -52,16 +74,26 @@ function renderLogin(msg = '') {
       <input id="kod" type="password" autocomplete="current-password" required>
       <button class="btn primar" type="submit">Logga in</button>
       <p id="loginmsg" class="msg">${esc(msg)}</p>
+      ${reserv ? '<p><button class="btn" type="button" id="bytadress">Byt reservens adress</button></p>' : ''}
     </form>`;
+  document.getElementById('bytadress')?.addEventListener('click', renderAdress);
   const f = document.getElementById('loginform');
   f.kod.focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const m = document.getElementById('loginmsg');
     m.textContent = 'Loggar in …';
-    if (await login(f.kod.value)) { grund = null; route(); } else m.textContent = 'Fel kod – försök igen.';
+    // Webbläsaren räknar Tailscale som lokalt nätverk och frågar om lov. Firefox väntar tills man svarat.
+    const hjalp = 'Tillåt åtkomst till lokalt nätverk om webbläsaren frågar, och kontrollera att Tailscale är på.';
+    const tips = reserv ? setTimeout(() => { m.textContent = `Väntar på reserven. ${hjalp}`; }, 4000) : null;
+    try {
+      if (await login(f.kod.value)) { grund = null; route(); } else m.textContent = 'Fel kod – försök igen.';
+    } catch {
+      m.textContent = reserv ? `Når inte reserven. ${hjalp}` : 'Når inte databasen – försök igen om en stund.';
+    } finally { clearTimeout(tips); }
   });
 }
 
+document.getElementById('reserv').hidden = !reserv;
 window.addEventListener('hashchange', route);
 route();

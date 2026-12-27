@@ -1,11 +1,35 @@
 // Gemensamt: Supabase-anrop mot schemat skytte, inloggning med familjekoden, hjälpfunktioner.
 
-export const SUPABASE_URL = 'https://nlvgisjssbjethumvgdz.supabase.co';
+const ORDINARIE = 'https://nlvgisjssbjethumvgdz.supabase.co';
+// Reserv om Supabase ligger nere: en skrivskyddad kopia som bara nås via Tailscale.
+// ?reserv=1 i webbadressen slår på den, ?reserv=0 stänger av. Reservens adress ska ALDRIG stå i repot:
+// appen frågar efter den och sparar den bara på enheten. Den läses aldrig ur en länk, så att ingen kan
+// lura appen att skicka koden någon annanstans. Nyckeln delas med de andra apparna på lunkster.github.io.
+const ADRESS_KEY = 'reserv-adress';
+export function reservAdress() { try { return localStorage.getItem(ADRESS_KEY); } catch { return null; } }
+export function sattReservAdress(txt) {
+  let u;
+  try { u = new URL(/^[a-z]+:\/\//i.test(txt.trim()) ? txt.trim() : `https://${txt.trim()}`); } catch { return false; }
+  if (u.protocol !== 'https:' || !u.hostname.endsWith('.ts.net') || u.username || u.password) return false;
+  if (u.origin !== reservAdress()) save(null);   // annan server – logga in på nytt
+  try { localStorage.setItem(ADRESS_KEY, u.origin); } catch { return false; }
+  return true;
+}
+export const reserv = (() => {
+  const v = new URLSearchParams(location.search).get('reserv');
+  try {
+    if (v === '1') localStorage.setItem('skytte-reserv', '1');
+    if (v === '0') localStorage.removeItem('skytte-reserv');
+    return localStorage.getItem('skytte-reserv') === '1';
+  } catch { return v === '1'; }   // privat läge
+})();
+export const SUPABASE_URL = reserv ? reservAdress() : ORDINARIE;
 export const SUPABASE_KEY = 'sb_publishable_3wzcVvDgcoupfWSqAis4eg_bz2e6jiG'; // publik nyckel, skyddet är RLS
 // Ett delat familjekonto – koden är lösenordet. Rollen 'skytte' står i kontots app_metadata.
 const KONTO = 'h.lundqvist+skytte@gmail.com';
 const SCHEMA = 'skytte';
-const SESSION_KEY = 'skytte-session';   // samma webbadress (lunkster.github.io) som THT – egen nyckel
+// Samma webbadress (lunkster.github.io) som THT – egen nyckel. Reserven har egna inloggningar.
+const SESSION_KEY = reserv ? 'skytte-session-reserv' : 'skytte-session';
 
 // ---------- lokala inställningar (senaste val) ----------
 export function minns(nyckel, varde) {
@@ -29,6 +53,7 @@ export async function api(path) {
 
 // ---------- skriva ----------
 export async function write(method, path, body, prefer = 'return=representation') {
+  if (reserv) throw new Error('Reserven går bara att läsa. Inget sparades.');
   const s = await session(true);
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method,

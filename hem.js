@@ -1,7 +1,7 @@
 // Förstasidan (v0.6.0): Senaste nytt – senaste skjutdagen, nya utmärkelser, form, personbästa, nära nästa steg och säsongsmål.
-import { api, esc, fmt } from './lib.js?v=0.6.0';
-import { form, formPil, kvallensLista, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.0';
-import { beraknaUtmarkelser, stegar, tagna, malNattFor, kopplaForklaring, NIVAER, IKON } from './utmarkelser.js?v=0.6.0';
+import { api, esc, fmt } from './lib.js?v=0.6.1';
+import { form, formPil, kvallensLista, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.1';
+import { beraknaUtmarkelser, stegar, tagna, malNattFor, kopplaForklaring, NIVAER, IKON } from './utmarkelser.js?v=0.6.1';
 
 const ordning = (a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.nr - b.nr);
 const kort = (gren) => gren.namn.split(' ')[0];

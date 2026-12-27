@@ -1,7 +1,7 @@
 // Statistik per gren: topplista, guldnivåer, utveckling per skytt (små diagram) och skottfördelning.
-import { api, write, esc, fmt, minns, idag, maxSkott } from './lib.js?v=0.6.0';
-import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring, stegar, sorteraStegar } from './utmarkelser.js?v=0.6.0';
-import { kvallensLista, form, formPil, procent, kvallensSkytt, rekordtidslinje, jamnhetOchSerienummer, traningsmangd, sasongsmal, grenarJamforda, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.0';
+import { api, write, esc, fmt, minns, idag, maxSkott } from './lib.js?v=0.6.1';
+import { beraknaUtmarkelser, marke, malNattFor, kopplaForklaring, stegar, sorteraStegar } from './utmarkelser.js?v=0.6.1';
+import { kvallensLista, form, formPil, procent, kvallensSkytt, rekordtidslinje, jamnhetOchSerienummer, traningsmangd, sasongsmal, grenarJamforda, sasongFor, sasongNamn, aktuellSasong } from './statistikA.js?v=0.6.1';
 
 const PERIODER = [
   { id: 'allt', namn: 'Allt' },

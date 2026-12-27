@@ -1,7 +1,7 @@
 // Utmärkelser (F-43) som stegar (v0.6.0). Räknas fram ur serierna – lagras inte. Allt är per skytt och gren.
 // Varje stege har upp till fyra steg: 1 Brons, 2 Silver, 3 Guld, 4 Platina. Nivån är steget i stegen,
 // inte en jämförelse mellan stegar (Henrik 2026-12-01). Gränserna står i matrisen i projektdokumentet.
-import { esc, fmt, maxSkott } from './lib.js?v=0.6.0';
+import { esc, fmt, maxSkott } from './lib.js?v=0.6.1';
 
 export const NIVAER = { 1: 'Brons', 2: 'Silver', 3: 'Guld', 4: 'Platina' };
 
